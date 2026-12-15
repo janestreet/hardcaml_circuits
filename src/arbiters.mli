@@ -43,7 +43,12 @@ val select_next_with_clz
 (** Round-robin arbiters with priority.
 
     These functions take an [index] at which to start searching for the next valid input.
-    They will wrap at the top back down to 0 and then on to [index-1]. *)
+    They will wrap at the top back down to 0 and then on to [index-1].
+
+    [sequential] arbiters have a latency of one cycle: the output in cycle [t+1] is the
+    [combinational] result for the [index] and [data] of cycle [t], including the value
+    the winning source presented in cycle [t]. All architectures have the same cycle
+    behaviour. *)
 module Round_robin_with_priority : sig
   type 'a combinational =
     (module Comb.S with type t = 'a)
