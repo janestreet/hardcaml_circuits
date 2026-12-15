@@ -452,6 +452,68 @@ module%test Test_priority_onehot_cleaner_seq = Test_round_robin_seq (struct
     let round_robin = Arbiters.Round_robin_with_priority.Onehot_cleaner.sequential
   end)
 
+let%expect_test "sequential arbiters output the value the winner presented when it was \
+                 granted"
+  =
+  let test name (round_robin : Arbiters.Round_robin_with_priority.sequential) =
+    let num_sources = 4 in
+    let clock = Signal.input "clock" 1 in
+    let clear = Signal.input "clear" 1 in
+    let index = Arbiters.Index.Offset (Signal.input "index" 2) in
+    let data =
+      List.init num_sources ~f:(fun i ->
+        { With_valid.valid = Signal.input [%string "valid%{i#Int}"] 1
+        ; value = Signal.input [%string "value%{i#Int}"] 8
+        })
+    in
+    let q = round_robin ~clock ~clear ~index ~data in
+    let circuit =
+      Circuit.create_exn
+        ~name:"arbiter"
+        [ Signal.output "q_valid" q.valid; Signal.output "q_value" q.value ]
+    in
+    let sim = Cyclesim.create circuit in
+    let clear = Cyclesim.in_port sim "clear" in
+    let valid =
+      List.init num_sources ~f:(fun i -> Cyclesim.in_port sim [%string "valid%{i#Int}"])
+    in
+    let value =
+      List.init num_sources ~f:(fun i -> Cyclesim.in_port sim [%string "value%{i#Int}"])
+    in
+    let q_valid = Cyclesim.out_port ~clock_edge:Before sim "q_valid" in
+    let q_value = Cyclesim.out_port ~clock_edge:Before sim "q_value" in
+    let cycle ~valids ~values =
+      List.iter2_exn valid valids ~f:(fun p v -> p := Bits.of_int_trunc ~width:1 v);
+      List.iter2_exn value values ~f:(fun p v -> p := Bits.of_int_trunc ~width:8 v);
+      Cyclesim.cycle sim;
+      Stdio.printf
+        "%s: q_valid=%d q_value=%02x\n"
+        name
+        (Bits.to_int_trunc !q_valid)
+        (Bits.to_int_trunc !q_value)
+    in
+    clear := Bits.vdd;
+    Cyclesim.cycle sim;
+    clear := Bits.gnd;
+    (* Source 0 is granted with value 0x11, then changes its value in the next cycle. The
+       output in the next cycle must still be 0x11. *)
+    cycle ~valids:[ 1; 0; 0; 0 ] ~values:[ 0x11; 0x22; 0x33; 0x44 ];
+    cycle ~valids:[ 0; 0; 0; 0 ] ~values:[ 0xa1; 0xa2; 0xa3; 0xa4 ]
+  in
+  test "log_shift" Arbiters.Round_robin_with_priority.Log_shift.sequential;
+  test "count_zeros" Arbiters.Round_robin_with_priority.Count_zeros.sequential;
+  test "onehot_cleaner" Arbiters.Round_robin_with_priority.Onehot_cleaner.sequential;
+  [%expect
+    {|
+    log_shift: q_valid=0 q_value=00
+    log_shift: q_valid=1 q_value=11
+    count_zeros: q_valid=0 q_value=00
+    count_zeros: q_valid=1 q_value=11
+    onehot_cleaner: q_valid=0 q_value=00
+    onehot_cleaner: q_valid=1 q_value=11
+    |}]
+;;
+
 (* Prove combinational architectures are the same *)
 open Hardcaml_verify
 open Comb_gates

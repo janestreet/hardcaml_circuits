@@ -119,13 +119,13 @@ module Round_robin_with_priority = struct
       { With_valid.valid = valids <>:. 0; value = mux index (values data) }
     ;;
 
+    (* Register the selected value, not just the selection, so the output is the value
+       the winner presented when it was granted (as in [Log_shift.sequential]). *)
     let sequential ~clock ~clear ~index ~data =
       let open Signal in
       let spec = Reg_spec.create ~clock ~clear () in
-      let reg = reg spec ~enable:vdd in
-      let valids = valids data |> concat_lsb in
-      let index = select_next_with_clz (module Signal) ~index valids in
-      { With_valid.valid = reg (valids <>:. 0); value = mux (reg index) (values data) }
+      combinational (module Signal) ~index ~data
+      |> With_valid.map ~f:(reg spec ~enable:vdd)
     ;;
   end
 
@@ -169,14 +169,13 @@ module Round_robin_with_priority = struct
       { With_valid.valid = is_onehot; value }
     ;;
 
+    (* Register the selected value, not just the selection, so the output is the value
+       the winner presented when it was granted (as in [Log_shift.sequential]). *)
     let sequential ~clock ~clear ~index ~data =
       let open Signal in
       let spec = Reg_spec.create ~clock ~clear () in
-      let reg = reg spec ~enable:vdd in
-      let is_onehot, onehot_selector = onehot_selector (module Signal) ~index ~data in
-      let is_onehot, onehot_selector = reg is_onehot, List.map onehot_selector ~f:reg in
-      let value = onehot_data_mux (module Signal) onehot_selector data in
-      { With_valid.valid = is_onehot; value }
+      combinational (module Signal) ~index ~data
+      |> With_valid.map ~f:(reg spec ~enable:vdd)
     ;;
   end
 
