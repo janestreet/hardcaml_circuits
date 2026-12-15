@@ -72,7 +72,8 @@ module type S = sig
 
       The length is tracked during inserts and removes. To compute the length it tracks
       the insertion/deletion slot. Removing from an 'empty' slot does not decrease the
-      size.
+      size. Inserting at a slot [>= vec_size] (possible when [vec_size] is not a power of
+      2) is ignored and does not change the size.
 
       Using length is optional and probably not required unless treating the vec as a
       queue or stack (which can also be implemented more efficiently with a fifo like

@@ -638,3 +638,71 @@ let%expect_test "test tagging - show that the tags move (and change) with insert
     └──────────────────┘└────────────────────────────────────────────────────────────────┘
     |}]
 ;;
+
+let%expect_test "inserting past the end of a non power of 2 sized vec does not change the \
+                 length"
+  =
+  let module IVec =
+    Index_vec.Make (struct
+      let vec_size = 5
+    end)
+  in
+  let clock = Signal.input "clock" 1 in
+  let clear = Signal.input "clear" 1 in
+  let op =
+    { IVec.slot = Signal.input "slot" 3
+    ; op = Signal.input "op" (Signal.width (Vec.noop (module Signal)))
+    }
+  in
+  let vec = IVec.create (Signal.Reg_spec.create ~clock ~clear ()) op in
+  let circuit =
+    Circuit.create_exn
+      ~name:"index_vec"
+      [ Signal.output "indexes" (IVec.indexes vec |> Array.to_list |> Signal.concat_lsb)
+      ; Signal.output "length" (IVec.length vec)
+      ; Signal.output "full" (IVec.full vec)
+      ; Signal.output "empty" (IVec.empty vec)
+      ]
+  in
+  let sim = Cyclesim.create circuit in
+  let clear = Cyclesim.in_port sim "clear" in
+  let slot = Cyclesim.in_port sim "slot" in
+  let op = Cyclesim.in_port sim "op" in
+  let indexes = Cyclesim.out_port sim "indexes" in
+  let length = Cyclesim.out_port sim "length" in
+  let full = Cyclesim.out_port sim "full" in
+  let empty = Cyclesim.out_port sim "empty" in
+  let show () =
+    let indexes =
+      Bits.split_lsb ~part_width:3 !indexes |> List.map ~f:Bits.to_int_trunc
+    in
+    let length = Bits.to_int_trunc !length in
+    let full = Bits.to_bool !full in
+    let empty = Bits.to_bool !empty in
+    Stdio.print_s
+      [%message (indexes : int list) (length : int) (full : bool) (empty : bool)]
+  in
+  clear := Bits.vdd;
+  Cyclesim.cycle sim;
+  clear := Bits.gnd;
+  show ();
+  (* Slots 5, 6 and 7 are past the end of the vec, so the inserts are ignored. *)
+  List.iter [ 5; 6; 7 ] ~f:(fun i ->
+    slot := Bits.of_int_trunc ~width:3 i;
+    op := Vec.insert (module Bits);
+    Cyclesim.cycle sim;
+    show ());
+  (* Slot 4 is the last slot of the vec, and inserting there fills it. *)
+  slot := Bits.of_int_trunc ~width:3 4;
+  op := Vec.insert (module Bits);
+  Cyclesim.cycle sim;
+  show ();
+  [%expect
+    {|
+    ((indexes (0 1 2 3 4)) (length 0) (full false) (empty true))
+    ((indexes (0 1 2 3 4)) (length 0) (full false) (empty true))
+    ((indexes (0 1 2 3 4)) (length 0) (full false) (empty true))
+    ((indexes (0 1 2 3 4)) (length 0) (full false) (empty true))
+    ((indexes (0 1 2 3 4)) (length 5) (full true) (empty false))
+    |}]
+;;
