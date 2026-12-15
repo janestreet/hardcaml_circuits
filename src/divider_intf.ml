@@ -54,20 +54,27 @@ module type Divider = sig
         unsigned arguments as defined in [Spec.signed] and performs truncated division
         (which aligns with default OCaml behaviour of [Int.( / )] and [Int.( mod )]).
 
-        The delay of the divider is fixed at [Spec.width] cycles regardless of
-        architecture.
+        The delay of the divider depends on the architecture and the signedness. Let [n]
+        be the number of quotient bits computed: [n = Spec.width] for unsigned dividers
+        and [n = Spec.width + 1] for signed dividers (whose [quotient] and [remainder]
+        have one extra bit, as the quotient of the most negative value by -1 is not
+        representable in [Spec.width] bits).
+        The result is available [n] cycles after [start] in [Pipelined] mode, [n + 1]
+        cycles after [start] in [Iterative] mode (one extra cycle to load the operands),
+        and in the same cycle in [Combinational] mode.
 
         Three divider architectures are supported as set in [Spec.architecture]. In
-        [Iterative] mode, only one operation per [Spec.width] cycles is supported. If
-        [start] is asserted prior to the completion of the previous result, that operation
-        is aborted and the new operation commences. [start] can be asserted on the same
-        cycle that [valid] is high.
+        [Iterative] mode, only one operation per [n + 1] cycles is supported. If [start]
+        is asserted prior to the completion of the previous result, that operation is
+        aborted and the new operation commences. [start] can be asserted on the same
+        cycle that [valid] is high. [valid] stays high, holding the result, until the next
+        [start].
 
         In [Pipelined] or [Combinational] mode, one operation can be performed every
         cycle. In this mode [start] informs the divider that the inputs are valid. In
         [Combinational] mode, [valid] is assigned to start and outputs are updated in the
-        same cycle. In [Pipelined] mode, [valid] will be asserted [Spec.width] cycles
-        after [start] with the result of the divide. *)
+        same cycle. In [Pipelined] mode, [valid] will be asserted [n] cycles after [start]
+        with the result of the divide. *)
 
     val create : Scope.t -> Interface.Create_fn(I)(O).t
 
