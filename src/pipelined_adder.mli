@@ -3,8 +3,9 @@
 open Base
 open Hardcaml
 
-(** Pipelined adder. The result is available after
-    [(adder_width + partwidth) / part_width] cycles. *)
+(** Pipelined adder. The result is available
+    [(adder_width + part_width - 1) / part_width] cycles after the inputs, i.e. one cycle
+    for each [part_width] bit part of the adder (the last part may be narrower). *)
 val create
   :  part_width:int
   -> clock:Signal.t
