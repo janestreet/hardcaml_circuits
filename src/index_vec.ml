@@ -103,8 +103,14 @@ module Make_tagged (Arg : Arg) = struct
             let max = of_int_trunc ~width:(width length) vec_size in
             let min = of_int_trunc ~width:(width length) 0 in
             let slot_is_empty = slot >=: length in
+            (* When [vec_size] is not a power of 2, [slot] can address past the end of the
+               vec. [Vec] ignores such inserts, so the length must not change either
+               (otherwise [slot +:. 1] would set it beyond [vec_size], or wrap). *)
+            let slot_out_of_range = slot >=: max in
             let on_insert =
-              mux2 (length ==: max) max @@ mux2 slot_is_empty (slot +:. 1) next
+              mux2 (length ==: max) max
+              @@ mux2 slot_out_of_range length
+              @@ mux2 slot_is_empty (slot +:. 1) next
             in
             let on_delete = mux2 (length ==:. 0) min @@ mux2 slot_is_empty length prev in
             mux2 do_insert on_insert on_delete);
